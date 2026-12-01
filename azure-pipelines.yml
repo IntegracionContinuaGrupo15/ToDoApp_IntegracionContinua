@@ -1,0 +1,90 @@
+# Ejecuta build y pruebas de los contenedores backend + PostgreSQL.
+# Se dispara en cada push y pull request dirigido a main.
+
+trigger:
+  branches:
+    include:
+      - main
+      - feature/*
+
+pr:
+  branches:
+    include:
+      - main
+
+pool:
+  vmImage: ubuntu-latest
+
+variables:
+  COMPOSE_PROJECT_NAME: todoapp-azure-ci
+
+steps:
+  - checkout: self
+    displayName: Descargar repositorio
+
+  - bash: |
+      set -euo pipefail
+
+      echo "Version de Docker:"
+      docker --version
+      docker compose version
+
+      # .env.example contiene credenciales locales de demostracion.
+      cp .env.example .env
+
+      cleanup() {
+        result=$?
+        if [ "$result" -ne 0 ]; then
+          echo "El pipeline fallo. Estado y logs de los contenedores:"
+          docker compose ps || true
+          docker compose logs --no-color || true
+        fi
+        docker compose down -v --remove-orphans || true
+        exit "$result"
+      }
+      trap cleanup EXIT
+
+      echo "Construyendo e iniciando backend y PostgreSQL..."
+      docker compose up --build -d
+
+      echo "Esperando que la API y PostgreSQL esten saludables..."
+      ready=false
+      for attempt in $(seq 1 30); do
+        if curl --fail --silent --show-error http://localhost:3000/health; then
+          ready=true
+          break
+        fi
+        echo "Intento ${attempt}/30: aplicacion aun no disponible"
+        sleep 2
+      done
+
+      if [ "$ready" != "true" ]; then
+        echo "La aplicacion no estuvo saludable dentro del tiempo esperado."
+        exit 1
+      fi
+
+      echo "Probando creacion de una tarea (POST /todos)..."
+      http_code=$(curl --silent --output /tmp/todo-create.json --write-out "%{http_code}" \
+        --request POST http://localhost:3000/todos \
+        --header "Content-Type: application/json" \
+        --data '{"title":"Prueba automatizada Azure Pipelines"}')
+
+      if [ "$http_code" != "201" ]; then
+        echo "Se esperaba HTTP 201 y se recibio HTTP ${http_code}."
+        cat /tmp/todo-create.json || true
+        exit 1
+      fi
+
+      echo "Probando lectura de tareas (GET /todos)..."
+      curl --fail --silent --show-error http://localhost:3000/todos \
+        --output /tmp/todos-list.json
+
+      if ! grep -Fq "Prueba automatizada Azure Pipelines" /tmp/todos-list.json; then
+        echo "La tarea creada no aparece en GET /todos."
+        cat /tmp/todos-list.json
+        exit 1
+      fi
+
+      echo "Todas las verificaciones de Azure Pipelines finalizaron correctamente."
+    displayName: Construir contenedores y ejecutar pruebas de API
+    timeoutInMinutes: 15
