@@ -94,7 +94,11 @@ pipeline {
     success {
       echo 'Build, comunicación entre contenedores y pruebas CRUD completados correctamente.'
     }
-    always {
+    // Se usa 'cleanup' en lugar de 'always' porque Jenkins evalúa los bloques
+    // post en un orden fijo (always va antes que failure). Con 'always', el
+    // 'docker compose down' eliminaba los contenedores antes de que 'failure'
+    // pudiera recopilar sus logs. 'cleanup' se ejecuta al final de todo.
+    cleanup {
       sh '''
         if [ -f docker-compose.yml ]; then
           docker compose down -v --remove-orphans
