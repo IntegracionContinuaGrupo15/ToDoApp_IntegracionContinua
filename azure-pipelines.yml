@@ -13,7 +13,7 @@ pr:
       - main
 
 pool:
-  vmImage: ubuntu-latest
+  name: Default
 
 variables:
   COMPOSE_PROJECT_NAME: todoapp-azure-ci
