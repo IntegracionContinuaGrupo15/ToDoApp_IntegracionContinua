@@ -7,7 +7,13 @@ Aplicación de gestión de tareas con frontend web, API REST en Node.js/Express 
 ```text
 .
 ├── .github/workflows/ci.yml
+├── db/
+│   └── Dockerfile
+├── docker-compose.yml
 ├── Jenkinsfile
+├── jenkins/
+│   ├── Dockerfile
+│   └── docker-compose.yml
 ├── backend/
 │   ├── public/index.html
 │   ├── .dockerignore
@@ -17,7 +23,6 @@ Aplicación de gestión de tareas con frontend web, API REST en Node.js/Express 
 │   └── server.js
 ├── .env.example
 ├── .gitignore
-├── docker-compose.yml
 └── README.md
 ```
 
@@ -139,18 +144,13 @@ El workflow de GitHub Actions en `.github/workflows/ci.yml` se ejecuta en `push`
 
 ### Infraestructura
 
-Ejecuta Jenkins como contenedor con la imagen `jenkins/jenkins:lts`, un volumen persistente `jenkins_home` y acceso al socket Docker del host. El agente que ejecuta el pipeline también necesita Docker CLI y Docker Compose v2; la imagen oficial de Jenkins no los incluye por defecto. Por ejemplo, en un host Linux:
+La carpeta `jenkins/` contiene el `Dockerfile` del servidor (basado en `jenkins/jenkins:lts` e instala Docker CLI y Docker Compose v2) y su archivo `docker-compose.yml`. Inicia Jenkins desde la raíz con:
 
 ```sh
-docker run -d --name jenkins --restart unless-stopped \
-  -p 8080:8080 -p 50000:50000 \
-  -v jenkins_home:/var/jenkins_home \
-  -v /var/run/docker.sock:/var/run/docker.sock \
-  --add-host=host.docker.internal:host-gateway \
-  jenkins/jenkins:lts
+docker compose -f jenkins/docker-compose.yml up -d --build
 ```
 
-El mapeo `host.docker.internal` permite que el agente Jenkins consulte el puerto publicado por Compose. El usuario Jenkins debe tener permisos para usar el socket Docker.
+El servicio publica los puertos `8080` y `50000`, y monta el socket Docker del host para que el pipeline pueda ejecutar Docker Compose. El volumen nombrado persistente `jenkins_home` conserva la configuración de Jenkins, plugins, credenciales y trabajos entre recreaciones del contenedor.
 
 ### Plugins y credenciales
 
@@ -167,9 +167,9 @@ El `Jenkinsfile` inyecta esos valores con `credentials()` y configura `DB_HOST=d
 Configura un Pipeline desde SCM para que Jenkins lea el `Jenkinsfile` de la raíz del repositorio. Sus etapas son:
 
 1. **Checkout**: descarga el código y muestra el commit actual.
-2. **Build**: obtiene la imagen de PostgreSQL y construye sin caché la imagen del backend.
+2. **Build**: construye sin caché las imágenes de backend y PostgreSQL, etiquetadas como `todoapp-backend:build-<BUILD_NUMBER>` y `todoapp-db:build-<BUILD_NUMBER>`, y muestra las etiquetas en la consola.
 3. **Test**: levanta el entorno Compose, espera hasta 30 segundos a que ambos contenedores estén saludables y la API responda, comprueba la resolución DNS del servicio `db` y realiza pruebas HTTP de creación y lectura de una tarea.
-4. **post**: imprime los logs si falla, confirma el resultado si tiene éxito y siempre detiene los contenedores y elimina las redes y volúmenes de prueba con `docker compose down -v`.
+4. **post**: imprime los logs si falla, confirma el resultado si tiene éxito y siempre detiene los contenedores y elimina las redes y volúmenes de prueba con `docker compose down -v --remove-orphans`.
 
 El disparador `Poll SCM` está configurado con `* * * * *`: Jenkins consulta el repositorio cada minuto y ejecuta el pipeline cuando detecta cambios.
 

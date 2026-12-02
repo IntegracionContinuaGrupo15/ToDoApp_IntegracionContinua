@@ -1,5 +1,6 @@
 services:
   backend:
+    image: todoapp-backend:${IMAGE_TAG:-latest}
     build:
       context: ./backend
     ports:
@@ -29,7 +30,10 @@ services:
     restart: unless-stopped
 
   db:
-    image: postgres:16-alpine
+    image: todoapp-db:${IMAGE_TAG:-latest}
+    build:
+      context: ./db
+      dockerfile: Dockerfile
     environment:
       POSTGRES_DB: ${DB_NAME:-todoapp}
       POSTGRES_USER: ${DB_USER:-todoapp}
