@@ -172,3 +172,22 @@ Configura un Pipeline desde SCM para que Jenkins lea el `Jenkinsfile` de la raí
 4. **post**: imprime los logs si falla, confirma el resultado si tiene éxito y siempre detiene los contenedores y elimina las redes y volúmenes de prueba con `docker compose down -v`.
 
 El disparador `Poll SCM` está configurado con `* * * * *`: Jenkins consulta el repositorio cada minuto y ejecuta el pipeline cuando detecta cambios.
+
+
+## Integración continua con Azure DevOps Pipelines
+
+El archivo `azure-pipelines.yml`, ubicado en la raíz del repositorio, configura un pipeline de Azure DevOps que se ejecuta en cada `push` y `pull request` dirigido a `main`.
+
+El pipeline utiliza un agente hospedado `ubuntu-latest`, prepara `.env` desde `.env.example`, construye e inicia los servicios `backend` y `db` con Docker Compose, espera la respuesta saludable de `/health`, prueba la creación de una tarea mediante `POST /todos`, verifica su lectura mediante `GET /todos` y finalmente elimina los contenedores y el volumen de prueba.
+
+Para activarlo es necesario:
+
+1. Tener en Azure DevOps un proyecto 
+2. Crear un pipeline nuevo: **Pipelines > New pipeline**.
+2. Seleccionar **GitHub** y autorizar a Azure Pipelines para acceder a nuestro repositorio.
+3. Seleccionar el repositorio y elegir **Existing Azure Pipelines YAML file**.
+4. Selecciona la rama `main` y el archivo `/azure-pipelines.yml`.
+5. Guardar y ejecutar el pipeline.
+
+El archivo `.env.example` tiene credenciales de prueba para el entorno temporal de CI.
+El pipeline no requiere guardar secretos de base de datos en Azure DevOps para estas pruebas.
