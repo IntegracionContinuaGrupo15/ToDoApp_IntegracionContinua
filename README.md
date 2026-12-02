@@ -178,7 +178,7 @@ El disparador `Poll SCM` está configurado con `* * * * *`: Jenkins consulta el 
 
 El archivo `azure-pipelines.yml`, ubicado en la raíz del repositorio, configura un pipeline de Azure DevOps que se ejecuta en cada `push` y `pull request` dirigido a `main`.
 
-El pipeline utiliza un agente hospedado `ubuntu-latest`, prepara `.env` desde `.env.example`, construye e inicia los servicios `backend` y `db` con Docker Compose, espera la respuesta saludable de `/health`, prueba la creación de una tarea mediante `POST /todos`, verifica su lectura mediante `GET /todos` y finalmente elimina los contenedores y el volumen de prueba.
+El pipeline utiliza un agente self hosted en este caso, prepara `.env` desde `.env.example`, construye e inicia los servicios `backend` y `db` con Docker Compose, espera la respuesta saludable de `/health`, prueba la creación de una tarea mediante `POST /todos`, verifica su lectura mediante `GET /todos` y finalmente elimina los contenedores y el volumen de prueba.
 
 Para activarlo es necesario:
 
