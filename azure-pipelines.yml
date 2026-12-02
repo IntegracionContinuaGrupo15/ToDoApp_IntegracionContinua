@@ -5,11 +5,13 @@ trigger:
   branches:
     include:
       - main
+      - develope
 
 pr:
   branches:
     include:
       - main
+      - develope
 
 pool:
   name: Default
