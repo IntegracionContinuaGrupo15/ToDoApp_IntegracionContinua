@@ -1,38 +1,114 @@
+# Integración continua con GitHub Actions.
+# Job 1: construye los contenedores y prueba la API en cada push y pull request.
+# Job 2: si las pruebas pasan en main (o en un tag v*), publica la imagen del
+#        backend en GitHub Container Registry (ghcr.io).
+
 name: ToDoApp CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, develope]
+    tags: ['v*']
   pull_request:
-    branches: [main]
+    branches: [main, develope]
+  workflow_dispatch:
+
+env:
+  IMAGE_NAME: ghcr.io/integracioncontinuagrupo15/todoapp-backend
 
 jobs:
-  build-and-run:
+  build-and-test:
+    name: Construir y probar
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout repository
+      - name: Descargar repositorio
         uses: actions/checkout@v4
 
-      - name: Create local environment file
+      - name: Preparar variables de entorno
         run: cp .env.example .env
 
-      - name: Build backend image
-        run: docker build -t todoapp-backend ./backend
-
-      - name: Start application with Docker Compose
+      - name: Construir e iniciar contenedores
         run: docker compose up -d --build
 
-      - name: Verify application health
+      - name: Esperar a que la API esté saludable
         run: |
           for attempt in $(seq 1 30); do
-            if curl --fail http://localhost:3000/health; then
+            if curl --fail --silent http://localhost:3000/health; then
+              echo ""
+              echo "La API y la base de datos están saludables."
               exit 0
             fi
+            echo "Intento ${attempt}/30: la API aún no responde"
             sleep 2
           done
-          docker compose logs
+          echo "La API no estuvo saludable dentro del tiempo esperado."
           exit 1
 
-      - name: Stop application
+      - name: Probar creación de tarea (POST /todos)
+        run: |
+          http_code=$(curl --silent --output /tmp/create.json --write-out "%{http_code}" \
+            --request POST http://localhost:3000/todos \
+            --header "Content-Type: application/json" \
+            --data '{"title":"Prueba automatizada GitHub Actions"}')
+          echo "Respuesta HTTP: ${http_code}"
+          cat /tmp/create.json
+          echo ""
+          if [ "$http_code" != "201" ]; then
+            echo "Se esperaba HTTP 201 al crear la tarea y se recibió HTTP ${http_code}."
+            exit 1
+          fi
+
+      - name: Probar lectura de tareas (GET /todos)
+        run: |
+          curl --fail --silent --show-error http://localhost:3000/todos --output /tmp/list.json
+          if ! grep -Fq "Prueba automatizada GitHub Actions" /tmp/list.json; then
+            echo "La tarea creada no aparece en GET /todos."
+            cat /tmp/list.json
+            exit 1
+          fi
+          echo "La tarea creada aparece en GET /todos."
+
+      - name: Mostrar logs de los contenedores (solo si algo falló)
+        if: failure()
+        run: docker compose logs --no-color
+
+      - name: Detener y limpiar contenedores
         if: always()
-        run: docker compose down
+        run: docker compose down -v --remove-orphans
+
+  publish:
+    name: Publicar imagen en GHCR
+    needs: build-and-test
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Descargar repositorio
+        uses: actions/checkout@v4
+
+      - name: Iniciar sesión en GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Calcular etiquetas de la imagen
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.IMAGE_NAME }}
+          tags: |
+            type=raw,value=latest,enable={{is_default_branch}}
+            type=sha,prefix=sha-
+            type=semver,pattern={{version}}
+
+      - name: Construir y publicar la imagen del backend
+        uses: docker/build-push-action@v6
+        with:
+          context: ./backend
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
