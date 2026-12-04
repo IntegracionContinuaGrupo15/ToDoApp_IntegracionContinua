@@ -13,6 +13,7 @@ pipeline {
     DB_PORT = '5432'
     COMPOSE_PROJECT_NAME = 'todoapp-ci'
     APP_PORT = '3001'
+    IMAGE_TAG = "build-${env.BUILD_NUMBER}"
   }
 
   stages {
@@ -25,8 +26,8 @@ pipeline {
 
     stage('Build') {
       steps {
-        sh 'docker compose pull db'
-        sh 'docker compose build --no-cache backend'
+        sh 'docker compose build --no-cache'
+        sh 'docker images --format "table {{.Repository}}\t{{.Tag}}\t{{.ID}}\t{{.Size}}" | grep todoapp-'
       }
     }
 
