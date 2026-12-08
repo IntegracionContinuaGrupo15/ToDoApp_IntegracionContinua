@@ -1,6 +1,6 @@
 services:
   backend:
-    image: todoapp-backend:${IMAGE_TAG:-latest}
+    image: todoapp-backend:${IMAGE_TAG:-atest}
     build:
       context: ./backend
     ports:
