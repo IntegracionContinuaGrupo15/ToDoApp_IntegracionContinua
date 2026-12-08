@@ -2,7 +2,7 @@ services:
   backend:
     image: todoapp-backend:${IMAGE_TAG:-atest}
     build:
-      context: ./backend
+      context: ./back
     ports:
       - "${APP_PORT:-3000}:3000"
     environment:
